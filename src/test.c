@@ -48,7 +48,7 @@ void examples (void)
   // ERROR example
   ERROR err = error (ERROR_UNKNOWN, "some error");
   if (!error_is_null (err))
-    $error ("something has failed: ["ERR_FMT"] %s", err.code, err.msg);
+    $error ("something has failed: [" ERR_FMT "] %s", err.code, err.msg);
 
   ERROR err_null = error_null ();
   if (error_is_null (err_null))
@@ -275,9 +275,9 @@ void examples (void)
   FS_Path_Buffer dynlib_path = fs_path_buffer_new (proc_directory, s_context.default_allocator);
   fs_path_append (&dynlib_path, str_view ("lib"));
   fs_path_append (&dynlib_path, str_view ("dynlib_test.so"));
-  
+
   DYNLIB dynlib = dynlib_load (fs_path_from_buffer (dynlib_path));
-  typedef int (*multiply_proc)(int a, int b);
+  typedef int (*multiply_proc) (int a, int b);
   multiply_proc multiply = $dynlib_symbol (multiply_proc, dynlib, str_view ("multiply"));
   if (multiply != NULL)
     $debug ("%i * %i = %i", 5, 3, multiply (5, 3));
@@ -287,7 +287,7 @@ void examples (void)
 
   // EMBED example
   FS_File readme = $embed ("README.md");
-  
+
   if (readme.buffer != NULL)
     $debug (SV_FMT, readme.metadata.size, (char *)readme.buffer);
 }

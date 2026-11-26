@@ -35,8 +35,8 @@
 #error "unsupported platform"
 #endif
 
-typedef void         *SYS_Dir;
-typedef uint8         SYS_Entry_Kind;
+typedef void *SYS_Dir;
+typedef uint8 SYS_Entry_Kind;
 
 #define SYS_MAX_PATH_SIZE 4096
 #define SYS_MAX_NAME_SIZE 260
@@ -59,6 +59,7 @@ void   *sys_dynlib_symbol (void *handle, const char *name);
 SYS_Dir sys_dir_open (const char *path);
 bool    sys_dir_next (SYS_Dir dir, char name[SYS_MAX_NAME_SIZE], SYS_Entry_Kind *kind);
 void    sys_dir_close (SYS_Dir *p_dir);
+uint64  sys_file_mtime (const char *path);
 
 #ifdef MEC_IMPL
 typedef struct SYS_Dir_Header
@@ -305,5 +306,28 @@ void sys_dir_close (SYS_Dir *p_dir)
   sys_free ((void **)&header);
   *p_dir = NULL;
 }
+
+uint64 sys_file_mtime (const char *path)
+{
+  $assert (path != NULL, "");
+
+#ifdef WINDOWS__
+  WIN32_FILE_ATTRIBUTE_DATA data;
+  if (!GetFileAttributesExA (path, GetFileExInfoStandard, &data))
+    return 0;
+  ULARGE_INTEGER t = { .LowPart = data.ftLastWriteTime.dwLowDateTime, .HighPart = data.ftLastWriteTime.dwHighDateTime };
+  return (uint64)t.QuadPart * 100ull;
+#else
+  struct stat st;
+  if (stat (path, &st) != 0)
+    return 0;
+#ifdef MACOS__
+  return (uint64)st.st_mtimespec.tv_sec * 1000000000ull + (uint64)st.st_mtimespec.tv_nsec;
+#else
+  return (uint64)st.st_mtim.tv_sec * 1000000000ull + (uint64)st.st_mtim.tv_nsec;
+#endif
+#endif
+}
+
 #endif // MEC_IMPL
 #endif // MEC_SYS_H

@@ -100,12 +100,12 @@ $static_assert (sizeof (usize) == 8);
     }                                         \
   while (0)
 
-#define $trap(expr, msg)                       \
-  do                                           \
-    {                                          \
-      if (expr)                                \
+#define $trap(expr, msg)                    \
+  do                                        \
+    {                                       \
+      if (expr)                             \
         $panic ("$trap (" #expr "): " msg); \
-    }                                          \
+    }                                       \
   while (0)
 
 static inline usize align_up (usize size, usize alignment)

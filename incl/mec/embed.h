@@ -24,17 +24,17 @@
 FS_File embed_make (const byte *start, const byte *end, const char *path);
 
 #define $embed_impl(path, id)                                                          \
-  ({                                                                                    \
-    extern const byte $cat (embed_start_, id)[] __asm__ ("embed_" $str (id) "_start");  \
-    extern const byte $cat (embed_end_, id)[] __asm__ ("embed_" $str (id) "_end");      \
-    __asm__ (EMBED_PUSH_SECTION__                                                       \
-             ".balign 16\n"                                                             \
-             "embed_" $str (id) "_start:\n"                                             \
-             ".incbin \"" path "\"\n"                                                   \
-             "embed_" $str (id) "_end:\n"                                               \
-             ".byte 0\n"                                                                \
-             ".popsection\n");                                                          \
-    embed_make ($cat (embed_start_, id), $cat (embed_end_, id), path);                  \
+  ({                                                                                   \
+    extern const byte $cat (embed_start_, id)[] __asm__ ("embed_" $str (id) "_start"); \
+    extern const byte $cat (embed_end_, id)[] __asm__ ("embed_" $str (id) "_end");     \
+    __asm__ (EMBED_PUSH_SECTION__                                                      \
+             ".balign 16\n"                                                            \
+             "embed_" $str (id) "_start:\n"                                            \
+                                ".incbin \"" path "\"\n"                               \
+                                "embed_" $str (id) "_end:\n"                           \
+                                                   ".byte 0\n"                         \
+                                                   ".popsection\n");                   \
+    embed_make ($cat (embed_start_, id), $cat (embed_end_, id), path);                 \
   })
 
 #define $embed(path) $embed_impl (path, __COUNTER__)
