@@ -20,6 +20,11 @@ static inline void error_stack_sink (ERROR err)
   $error (ERR_FMT " $s", err.code, err.msg);
 }
 
+static bool is_needle (FS_Path path)
+{
+  return str_view_equal (fs_path_filename (path), str_view ("neddle.txt"));
+}
+
 void examples (void)
 {
   // bitset example
@@ -236,6 +241,34 @@ void examples (void)
       $debug ("file loaded: ##\n%s##", (char *)file.buffer);
 
     fs_path_buffer_free (&file_path);
+  }
+  {
+    FS_Path_Buffer haystack = fs_path_join (proc_directory, str_view ("haystack"), s_context.default_allocator);
+
+    FS_Find_Options opt = { 0 };
+    $bitset_set (opt.flags, FS_FIND_FILES);
+    $bitset_set (opt.flags, FS_FIND_RECURSIVE);
+    opt.filter_proc = is_needle;
+
+    FS_Path_List found = fs_find (fs_path_from_buffer (haystack), opt, s_context.default_allocator);
+    if (found != NULL && $dynarr_length (found) > 0)
+      {
+        FS_Path needle_path = fs_path_from_buffer (found[0]);
+        $debug ("needle found: '" SV_FMT "'", SV_ARG (needle_path));
+
+        FS_File needle = fs_load_file (needle_path, s_context.default_allocator);
+        if (needle.buffer != NULL)
+          {
+            $debug ("needle says: %s", (char *)needle.buffer);
+            fs_free_file (&needle);
+          }
+      }
+    else
+      $error ("needle not found in haystack");
+
+    if (found != NULL)
+      fs_find_list_free (&found);
+    fs_path_buffer_free (&haystack);
   }
 
   // DYNLIB example

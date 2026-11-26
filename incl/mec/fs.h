@@ -3,13 +3,18 @@
 
 #include "base.h"
 #include "context.h"
+#include "bitset.h"
+#include "dynarr.h"
 #include "sys.h"
 #include "str.h"
 
-typedef STR_View       FS_Path;
-typedef STR_Buffer     FS_Path_Buffer;
-typedef uint8          FS_Extension;
-typedef struct FS_File FS_File;
+typedef STR_View               FS_Path;
+typedef STR_Buffer             FS_Path_Buffer;
+typedef struct FS_Find_Options FS_Find_Options;
+typedef uint8                  FS_Find_Flag;
+typedef STR_Buffer            *FS_Path_List;
+typedef uint8                  FS_Extension;
+typedef struct FS_File         FS_File;
 
 FS_Path  fs_path (const char *path);
 FS_Path  fs_path_from_buffer (FS_Path_Buffer buffer);
@@ -62,6 +67,8 @@ enum
   FS_EXT_WAV = 0x50,
   FS_EXT_OGG = 0x51,
   FS_EXT_MP3 = 0x52,
+
+  FS_EXTENSIONS_COUNT
 };
 
 struct FS_File
@@ -78,12 +85,30 @@ struct FS_File
 FS_File fs_load_file (FS_Path path, MEM_Allocator alloc);
 void    fs_free_file (FS_File *p_file);
 
+enum
+{
+  FS_FIND_FILES       = 0,
+  FS_FIND_DIRECTORIES = 1,
+  FS_FIND_RECURSIVE   = 2,
+  FS_FIND_FLAGS_COUNT
+};
+
+struct FS_Find_Options
+{
+  uint8  flags[$bitset (uint8, FS_FIND_FLAGS_COUNT)];
+  uint64 extension_filter[$bitset (uint64, FS_EXTENSIONS_COUNT)];
+  bool (*filter_proc) (FS_Path path);
+};
+
+FS_Path_List fs_find (FS_Path path, FS_Find_Options options, MEM_Allocator alloc);
+void         fs_find_list_free (FS_Path_List *p_list);
+
 #ifdef MEC_IMPL
 static inline const char *fs_separator (void)
 {
 #ifdef WINDOWS__
   return "\\";
-#elif defined(LINUX__) || defined(MACOS)
+#elif defined(LINUX__) || defined(MACOS__)
   return "/";
 #endif
   return "\0";
@@ -184,11 +209,12 @@ FS_Path fs_path_filename (FS_Path path)
 
 STR_View fs_path_extension (FS_Path path)
 {
-  usize point = str_view_find_rune_from_top (path, str_rune ("."));
+  FS_Path filename = fs_path_filename (path);
+  usize   point    = str_view_find_rune_from_top (filename, str_rune ("."));
   if (point == STR_NOT_FOUND)
     return str_view ("");
 
-  return str_view_slice (path, range (point, path.length));
+  return str_view_slice (filename, range (point, filename.length));
 }
 
 FS_Path fs_path_stem (FS_Path path)
@@ -206,10 +232,10 @@ bool fs_path_is_absolute (FS_Path path)
   if (path.length == 0)
     return false;
 #ifdef WINDOWS__
-  if (path.length >= 2 && path.ptr[1] == ':')
+  if (path.length >= 2 && path.data[1] == ':')
     return true;
-  return path.data[0] == '/' || path.ptr[0] == '\\';
-#elif defined(LINUX__) || defined(MACOS)
+  return path.data[0] == '/' || path.data[0] == '\\';
+#elif defined(LINUX__) || defined(MACOS__)
   return path.data[0] == '/';
 #endif
   return false;
@@ -308,6 +334,115 @@ void fs_free_file (FS_File *p_file)
 {
   $assert (p_file != NULL, "");
   $mem_free (&p_file->buffer, p_file->alloc);
+}
+
+static inline bool fs_find_filter_active (const FS_Find_Options *opt)
+{
+  for (usize i = 0; i < $bitset (uint64, FS_EXTENSIONS_COUNT); i++)
+    if (opt->extension_filter[i] != 0)
+      return true;
+  return false;
+}
+
+static inline bool fs_find_accepts (FS_Path path, SYS_Entry_Kind kind, const FS_Find_Options *opt)
+{
+  if (kind == SYS_ENTRY_FILE)
+    {
+      if (!$bitset_has (opt->flags, FS_FIND_FILES))
+        return false;
+
+      if (fs_find_filter_active (opt))
+        {
+          FS_Extension ext = fs_map_extension (fs_path_extension (path));
+          if (!$bitset_has (opt->extension_filter, ext))
+            return false;
+        }
+    }
+  else if (kind == SYS_ENTRY_DIRECTORY)
+    {
+      if (!$bitset_has (opt->flags, FS_FIND_DIRECTORIES))
+        return false;
+    }
+  else
+    return false;
+
+  return opt->filter_proc == NULL || opt->filter_proc (path);
+}
+
+static inline bool fs_find_walk (FS_Path dir, const FS_Find_Options *opt, FS_Path_List *p_list, MEM_Allocator alloc)
+{
+  STR_C dir_c = str_c_new (dir, alloc);
+  if (dir_c == NULL)
+    {
+      $error_stack_push (error (ERROR_OUT_OF_MEMORY, "failed to allocate dir_c in fs_find"));
+      return false;
+    }
+
+  SYS_Dir sys_dir = sys_dir_open (dir_c);
+  str_c_free (&dir_c);
+  if (sys_dir == NULL)
+    {
+      $error_stack_push (error (ERROR_IO, "failed to open a directory"));
+      return false;
+    }
+
+  bool           ok = true;
+  char           name[SYS_MAX_NAME_SIZE];
+  SYS_Entry_Kind kind;
+
+  while (ok && sys_dir_next (sys_dir, name, &kind))
+    {
+      usize length = strlen (name);
+      if (!utf8_is_valid ((const uint8 *)name, length))
+        continue;
+
+      FS_Path_Buffer child = fs_path_join (dir, str_view_from_raw ((const uint8 *)name, length), alloc);
+      FS_Path        cpath = fs_path_from_buffer (child);
+
+      bool accepted = fs_find_accepts (cpath, kind, opt);
+      if (accepted)
+        {
+          usize before = $dynarr_length (*p_list);
+          $dynarr_append (p_list, &child);
+          if ($dynarr_length (*p_list) == before)
+            {
+              fs_path_buffer_free (&child);
+              ok = false;
+              continue;
+            }
+        }
+
+      if (kind == SYS_ENTRY_DIRECTORY && $bitset_has (opt->flags, FS_FIND_RECURSIVE))
+        fs_find_walk (cpath, opt, p_list, alloc);
+
+      if (!accepted)
+        fs_path_buffer_free (&child);
+    }
+
+  sys_dir_close (&sys_dir);
+  return ok;
+}
+
+FS_Path_List fs_find (FS_Path path, FS_Find_Options options, MEM_Allocator alloc)
+{
+  FS_Path_List list = $dynarr_new (FS_Path_Buffer, 16, alloc);
+  if (list == NULL)
+    return NULL;
+
+  if (!fs_find_walk (path, &options, &list, alloc) && $dynarr_length (list) == 0)
+    {
+      $dynarr_free (&list);
+      return NULL;
+    }
+  return list;
+}
+
+void fs_find_list_free (FS_Path_List *p_list)
+{
+  $assert (p_list != NULL && *p_list != NULL, "");
+  for (usize i = 0; i < $dynarr_length (*p_list); i++)
+    fs_path_buffer_free (&(*p_list)[i]);
+  $dynarr_free (p_list);
 }
 
 #endif // MEC_IMPL
