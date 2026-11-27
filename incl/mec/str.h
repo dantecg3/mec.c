@@ -11,6 +11,7 @@ typedef struct STR_View STR_View;
 typedef uint8          *STR_Buffer;
 typedef struct STR_Iter STR_Iter;
 typedef char           *STR_C;
+typedef uint16         *STR_UTF16;
 
 #define SV_FMT        "%.*s"
 #define SV_ARG(sv)    (int)(sv).length, (const char *)(sv).data
@@ -57,6 +58,9 @@ bool     str_iter_next (STR_Iter *iter, STR_Rune *rune);
 
 STR_C str_c_new (STR_View view, MEM_Allocator alloc);
 void  str_c_free (STR_C *p_str_c);
+
+STR_UTF16 str_utf16_new (STR_View view, MEM_Allocator alloc);
+void  str_utf16_free (STR_UTF16 *p_str_utf16);
 
 #ifdef MEC_IMPL
 typedef struct STR_Header
@@ -218,6 +222,30 @@ static inline bool utf8_is_boundary (STR_View view, usize index)
   if (index == view.length)
     return true;
   return index < view.length && !utf8_is_continuation (view.data[index]);
+}
+
+static inline usize utf16_units_for_rune (STR_Rune rune)
+{
+  if (!rune_is_valid (rune))
+    return 0;
+  return rune <= 0xFFFF ? 1 : 2;
+}
+
+static inline usize utf16_encode (STR_Rune rune, uint16 out[2])
+{
+  if (!rune_is_valid (rune))
+    return 0;
+
+  if (rune <= 0xFFFF)
+    {
+      out[0] = (uint16)rune;
+      return 1;
+    }
+
+  STR_Rune adjusted = rune - 0x10000;
+  out[0] = (uint16)(0xD800 + (adjusted >> 10));
+  out[1] = (uint16)(0xDC00 + (adjusted & 0x3FF));
+  return 2;
 }
 
 STR_Rune str_rune (const char *cstr)
@@ -548,5 +576,55 @@ void str_c_free (STR_C *p_str_c)
   *p_str_c = NULL;
 }
 
+STR_UTF16 str_utf16_new (STR_View view, MEM_Allocator alloc)
+{
+  usize units  = 0;
+  usize offset = 0;
+  while (offset < view.length)
+    {
+      STR_Rune rune;
+      int32    used = utf8_decode (view.data + offset, view.length - offset, &rune);
+      $assert (used > 0, "invalid UTF-8");
+
+      units  += utf16_units_for_rune (rune);
+      offset += (usize)used;
+    }
+
+  usize       size   = sizeof (STR_Header) + (units + 1) * sizeof (uint16);
+  STR_Header *header = (STR_Header *)mem_alloc_bytes (size, alloc);
+  if (header == NULL)
+    {
+      $error_stack_push (error (ERROR_OUT_OF_MEMORY, "failed to allocate a UTF-16 str"));
+      return NULL;
+    }
+
+  header->length   = units;
+  header->capacity = units;
+  header->alloc    = alloc;
+
+  STR_UTF16 u16_str = (STR_UTF16)(header + 1);
+  usize     pos     = 0;
+  offset            = 0;
+  while (offset < view.length)
+    {
+      STR_Rune rune;
+      int32    used = utf8_decode (view.data + offset, view.length - offset, &rune);
+      pos          += utf16_encode (rune, u16_str + pos);
+      offset       += (usize)used;
+    }
+  u16_str[pos] = 0;
+
+  return u16_str;
+}
+
+void str_utf16_free (STR_UTF16 *p_str_utf16)
+{
+  $assert (p_str_utf16 != NULL && *p_str_utf16 != NULL, "");
+
+  STR_Header   *header = (STR_Header *)(*p_str_utf16) - 1;
+  MEM_Allocator alloc  = header->alloc;
+  $mem_free (&header, alloc);
+  *p_str_utf16 = NULL;
+}
 #endif // MEC_IMPL
 #endif // MEC_STR_H
