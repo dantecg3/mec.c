@@ -6,7 +6,7 @@
 typedef struct ERROR ERROR;
 typedef uint8        ERROR_Code;
 
-#define ERR_FMT      "[0x%02X]"
+#define ERR_FMT      "[0x%02X] %s"
 #define ERR_ARG(err) err.code, err.msg
 
 enum
