@@ -6,7 +6,8 @@
 typedef struct ERROR ERROR;
 typedef uint8        ERROR_Code;
 
-#define ERR_FMT "[0x%02X]"
+#define ERR_FMT      "[0x%02X]"
+#define ERR_ARG(err) err.code, err.msg
 
 enum
 {
@@ -62,7 +63,7 @@ struct ERROR
   const char *msg;
 };
 
-static inline ERROR error (ERROR_Code code, const char *msg)
+static inline ERROR error(ERROR_Code code, const char *msg)
 {
   return (ERROR){
     .code = code,
@@ -70,7 +71,7 @@ static inline ERROR error (ERROR_Code code, const char *msg)
   };
 }
 
-static inline ERROR error_null (void)
+static inline ERROR error_null(void)
 {
   return (ERROR){
     .code = ERROR_NONE,
@@ -78,7 +79,7 @@ static inline ERROR error_null (void)
   };
 }
 
-static inline bool error_is_null (ERROR error)
+static inline bool error_is_null(ERROR error)
 {
   return error.code == ERROR_NONE;
 }

@@ -11,28 +11,28 @@ typedef void  *REG;
 
 #define REG_INVALID_HANDLE ((REG_Handle)0xFFFFFFFF)
 
-static inline REG_Handle reg_handle (uint16 index, uint16 generation)
+static inline REG_Handle reg_handle(uint16 index, uint16 generation)
 {
   return ((uint32)generation << 16) | (uint32)index;
 }
 
-static inline uint16 reg_handle_index (REG_Handle handle)
+static inline uint16 reg_handle_index(REG_Handle handle)
 {
   return (uint16)(handle & 0xFFFF);
 }
 
-static inline uint16 reg_handle_generation (REG_Handle handle)
+static inline uint16 reg_handle_generation(REG_Handle handle)
 {
   return (uint16)(handle >> 16);
 }
 
-REG        reg_new (usize capacity, MEM_Allocator alloc);
-void       reg_free (REG *p_reg);
-bool       reg_is_valid_handle (REG reg, REG_Handle handle);
-REG_Handle reg_get (REG reg, uint16 index);
-REG_Handle reg_register (REG reg);
-void       reg_unregister (REG reg, REG_Handle handle);
-usize      reg_count (REG reg);
+REG        reg_new(usize capacity, MEM_Allocator alloc);
+void       reg_free(REG *p_reg);
+bool       reg_is_valid_handle(REG reg, REG_Handle handle);
+REG_Handle reg_get(REG reg, uint16 index);
+REG_Handle reg_register(REG reg);
+void       reg_unregister(REG reg, REG_Handle handle);
+usize      reg_count(REG reg);
 
 #ifdef MEC_IMPL
 
@@ -52,21 +52,21 @@ typedef struct REG_Header
   MEM_Allocator alloc;
 } REG_Header;
 
-REG reg_new (usize capacity, MEM_Allocator alloc)
+REG reg_new(usize capacity, MEM_Allocator alloc)
 {
-  $assert (capacity != 0 && capacity <= REG_MAX_CAPACITY, "");
+  $assert(capacity != 0 && capacity <= REG_MAX_CAPACITY, "");
 
   // [HEADER][ALIVE][GENERATIONS][FREE_INDICES]
-  usize alive_words         = $bitset (uint64, capacity);
-  usize alive_offset        = sizeof (REG_Header);
-  usize generations_offset  = alive_offset + sizeof (uint64) * alive_words;
-  usize free_indices_offset = generations_offset + sizeof (uint16) * capacity;
-  usize total               = free_indices_offset + sizeof (uint16) * capacity;
+  usize alive_words         = $bitset(uint64, capacity);
+  usize alive_offset        = sizeof(REG_Header);
+  usize generations_offset  = alive_offset + sizeof(uint64) * alive_words;
+  usize free_indices_offset = generations_offset + sizeof(uint16) * capacity;
+  usize total               = free_indices_offset + sizeof(uint16) * capacity;
 
-  byte *block = mem_alloc_bytes (total, alloc);
-  if (block == NULL)
+  byte *block = mem_alloc_bytes(total, alloc);
+  if(block == NULL)
     {
-      $error_stack_push (error (ERROR_OUT_OF_MEMORY, "failed to allocate reg block"));
+      $error_stack_push(error(ERROR_OUT_OF_MEMORY, "failed to allocate reg block"));
       return NULL;
     }
 
@@ -80,84 +80,84 @@ REG reg_new (usize capacity, MEM_Allocator alloc)
   header->next_index    = 0;
   header->alloc         = alloc;
 
-  memset (header->alive, 0, sizeof (uint64) * alive_words);
-  memset (header->generations, 0, sizeof (uint16) * capacity);
+  memset(header->alive, 0, sizeof(uint64) * alive_words);
+  memset(header->generations, 0, sizeof(uint16) * capacity);
 
   return (REG)header;
 }
 
-void reg_free (REG *p_reg)
+void reg_free(REG *p_reg)
 {
-  $assert (p_reg != NULL && *p_reg != NULL, "");
+  $assert(p_reg != NULL && *p_reg != NULL, "");
 
   REG_Header   *header = (REG_Header *)(*p_reg);
   MEM_Allocator alloc  = header->alloc;
-  $mem_free (p_reg, alloc);
+  $mem_free(p_reg, alloc);
 }
 
-bool reg_is_valid_handle (REG reg, REG_Handle handle)
+bool reg_is_valid_handle(REG reg, REG_Handle handle)
 {
-  $assert (reg != NULL, "");
+  $assert(reg != NULL, "");
 
-  if (handle == REG_INVALID_HANDLE)
+  if(handle == REG_INVALID_HANDLE)
     return false;
 
   REG_Header *header = (REG_Header *)reg;
 
-  uint16 index = reg_handle_index (handle);
-  if ((usize)index >= header->next_index)
+  uint16 index = reg_handle_index(handle);
+  if((usize)index >= header->next_index)
     return false;
 
-  return $bitset_has (header->alive, index) && reg_handle_generation (handle) == header->generations[index];
+  return $bitset_has(header->alive, index) && reg_handle_generation(handle) == header->generations[index];
 }
 
-REG_Handle reg_get (REG reg, uint16 index)
+REG_Handle reg_get(REG reg, uint16 index)
 {
-  $assert (reg != NULL, "");
+  $assert(reg != NULL, "");
 
   REG_Header *header = (REG_Header *)reg;
-  if ((usize)index >= header->next_index || !$bitset_has (header->alive, index))
+  if((usize)index >= header->next_index || !$bitset_has(header->alive, index))
     return REG_INVALID_HANDLE;
 
-  return reg_handle (index, header->generations[index]);
+  return reg_handle(index, header->generations[index]);
 }
 
-REG_Handle reg_register (REG reg)
+REG_Handle reg_register(REG reg)
 {
-  $assert (reg != NULL, "");
+  $assert(reg != NULL, "");
 
   REG_Header *header = (REG_Header *)reg;
 
   uint16 index;
-  if (header->free_count > 0)
+  if(header->free_count > 0)
     {
       index = header->free_indices[--header->free_count];
     }
   else
     {
-      if (header->next_index >= header->capacity)
+      if(header->next_index >= header->capacity)
         return REG_INVALID_HANDLE;
 
       index = (uint16)header->next_index++;
     }
 
-  $bitset_set (header->alive, index);
-  return reg_handle (index, header->generations[index]);
+  $bitset_set(header->alive, index);
+  return reg_handle(index, header->generations[index]);
 }
 
-void reg_unregister (REG reg, REG_Handle handle)
+void reg_unregister(REG reg, REG_Handle handle)
 {
-  $assert (reg != NULL, "");
+  $assert(reg != NULL, "");
 
-  if (!reg_is_valid_handle (reg, handle))
+  if(!reg_is_valid_handle(reg, handle))
     return;
 
   REG_Header *header = (REG_Header *)reg;
-  uint16      index  = reg_handle_index (handle);
+  uint16      index  = reg_handle_index(handle);
 
-  $bitset_clear (header->alive, index);
+  $bitset_clear(header->alive, index);
 
-  if (header->generations[index] >= REG_MAX_GENERATION)
+  if(header->generations[index] >= REG_MAX_GENERATION)
     {
       header->generations[index] = REG_RETIRED;
       header->retired_count++;
@@ -168,9 +168,9 @@ void reg_unregister (REG reg, REG_Handle handle)
   header->free_indices[header->free_count++] = index;
 }
 
-usize reg_count (REG reg)
+usize reg_count(REG reg)
 {
-  $assert (reg != NULL, "");
+  $assert(reg != NULL, "");
   REG_Header *header = (REG_Header *)reg;
   return header->next_index - header->free_count - header->retired_count;
 }

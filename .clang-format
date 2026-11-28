@@ -27,3 +27,7 @@ PointerAlignment: Right
 BinPackParameters: false
 BinPackArguments: false
 AlignAfterOpenBracket: BlockIndent
+
+SpaceBeforeParens: Never
+SpacesInParentheses: false
+SpacesInSquareBrackets: false
