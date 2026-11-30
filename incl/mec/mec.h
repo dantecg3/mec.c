@@ -20,5 +20,6 @@
 #include "fs.h"
 #include "dynlib.h"
 #include "embed.h"
+#include "opt.h"
 
 #endif // MEC_H

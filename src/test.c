@@ -1,4 +1,5 @@
 #include "mec/mec.h"
+#include "mec/opt.h"
 
 static const char *LEVEL_COLORS[] = {
   "\x1b[90m",   // TRACE: gray
@@ -290,6 +291,15 @@ void examples(void)
 
   if(readme.buffer != NULL)
     $debug(SV_FMT, readme.metadata.size, (char *)readme.buffer);
+
+  $opt(int) opt_value = $opt_none();
+  if($opt_is_none(opt_value))
+    $debug("opt_value is none");
+
+  $opt_set(opt_value, 3);
+
+  if($opt_is_some(opt_value))
+    $debug("opt_value is some: %i", opt_value.value);
 }
 
 int main(void)
