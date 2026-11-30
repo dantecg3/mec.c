@@ -9,14 +9,14 @@
     bool has_value; \
     T    value;     \
   }
-#define $opt_some(val) { .has_value = true, .value = (val) }
+#define $opt_some(...) { .has_value = true, .value = __VA_ARGS__ }
 #define $opt_none()    { .has_value = false }
-#define $opt_set(opt, val)     \
-  do                           \
-    {                          \
-      (opt).has_value = true;  \
-      (opt).value     = (val); \
-    }                          \
+#define $opt_set(opt, ...)           \
+  do                                 \
+    {                                \
+      (opt).has_value = true;        \
+      (opt).value     = __VA_ARGS__; \
+    }                                \
   while(0)
 #define $opt_unset(opt)        \
   do                           \
